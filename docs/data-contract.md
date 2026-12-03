@@ -77,6 +77,7 @@ Retained, QoS 1. The last will is the same payload with `"online": false`; a cle
 
 - `session` is a UUIDv7 created at ignition on; `seq` increases by one within the session.
   The server drops duplicates by `(session, seq)` and detects gaps.
+  `seq` is a single counter per session shared by `telemetry` and `events`, so one `(session, seq)` key deduplicates both.
 - **Session file** (ESP32 SD and simulator output): `{session}.ndjson.gz`. First line is a header
   `{"type":"header","v","vehicle","device","session","started_at","fw"}` (`started_at` in epoch ms UTC; `vehicle`
   is needed because the file has no topic); every following line is a message identical to MQTT.
