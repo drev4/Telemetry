@@ -1,0 +1,54 @@
+# Perfil de vehículo. Todo lo específico del vehículo vive aquí, nunca en el código.
+# Para otro vehículo: copiar este archivo (skill /nuevo-vehiculo). Valores TODO = pendientes de manual o medida.
+id: test
+name: Test vehicle
+year: 2004
+engine:
+  type: monocilindrico-4t
+  cooling: liquida
+  lubrication: carter-seco
+  fuel: carburador         # Mikuni BSR36, sin centralita
+  ignition: CDI
+  sparks_per_rev: TODO     # medir con la pinza: chispa perdida o no
+  idle_rpm: TODO           # manual Clymer 2003-2008
+  redline_rpm: TODO
+initial_engine_hours: TODO
+drivetrain:
+  primary_ratio: TODO      # manual de servicio Suzuki
+  gear_ratios: [TODO, TODO, TODO, TODO, TODO]   # 1ª..5ª
+  final_ratio: TODO
+
+channels:                  # grupos de señales de docs/data-contract.md. enabled=false si el hardware no está montado
+  rpm:             { enabled: true,  hz: 20,  phase: 1, signals: [rpm] }
+  battery:         { enabled: true,  hz: 1,   phase: 1, signals: [battery_v] }
+  temp_engine:     { enabled: true,  hz: 1,   phase: 1, signals: [temp_engine_c] }
+  temp_egt:        { enabled: true,  hz: 2,   phase: 1, signals: [temp_egt_c] }
+  gps:             { enabled: true,  hz: 10,  phase: 1, signals: [lat, lon, alt_m, speed_kmh, heading_deg] }
+  imu:             { enabled: true,  hz: 100, phase: 1, signals: [accel_x_g, accel_y_g, accel_z_g, roll_deg, pitch_deg] }
+  throttle:        { enabled: false, hz: 50,  phase: 2, signals: [throttle_pct] }
+  wheel_speed:     { enabled: false, hz: 20,  phase: 2, signals: [wheel_speed_kmh] }
+  suspension:      { enabled: false, hz: 200, phase: 3, signals: [susp_fl_mm, susp_fr_mm, susp_rl_mm, susp_rr_mm] }
+  temp_oil:        { enabled: false, hz: 1,   phase: 3, signals: [temp_oil_c] }
+
+calibration:               # se rellena con la skill /calibrar
+  battery_divider_ratio: TODO   # divisor 100k/22k teórico 0.1803, medir con multímetro
+  wheel_pulses_per_rev: TODO
+  wheel_circumference_m: TODO
+  throttle_adc_closed: TODO
+  throttle_adc_open: TODO
+
+alerts:
+  charging:                # fallo de estator/regulador
+    min_rpm: 3000
+    min_voltage: 13.5
+  temp_engine_max_c: TODO
+  temp_egt_max_c: TODO
+  impact_g: TODO
+
+maintenance:               # intervalos en horas de motor ponderadas por carga (manual de servicio Suzuki)
+  - { item: aceite,          interval_h: TODO }
+  - { item: filtro_aceite,   interval_h: TODO }
+  - { item: filtro_aire,     interval_h: TODO }
+  - { item: bujia,           interval_h: TODO }
+  - { item: holgura_valvulas, interval_h: TODO }
+  - { item: refrigerante,    interval_h: TODO }

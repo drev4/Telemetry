@@ -1,0 +1,13 @@
+.git
+.venv
+**/.venv
+**/__pycache__
+.pytest_cache
+out
+node_modules
+**/node_modules
+dashboard/dist
+firmware/.pio
+**/bin
+**/obj
+.env

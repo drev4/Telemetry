@@ -1,0 +1,55 @@
+# SINTETICO, no del manual. Valores aproximados SOLO del simulador.
+# Se usan cuando el perfil de vehiculo (vehicles/<id>.yaml) tiene TODO en ese campo (el simulador avisa por stderr)
+# y como parametros del modelo fisico. Nunca se copian al perfil.
+
+# Campos que el perfil puede dar (si no son TODO, mandan los del perfil)
+engine:
+  idle_rpm: 1500
+  redline_rpm: 9500
+drivetrain:
+  primary_ratio: 2.8
+  gear_ratios: [2.6, 1.7, 1.25, 1.0, 0.8]
+  final_ratio: 3.0
+calibration:
+  wheel_circumference_m: 1.55
+
+# Parametros del modelo (solo simulador)
+model:
+  ambient_c: 25
+  battery_rest_v: 12.6      # motor parado / ralenti
+  battery_charge_v: 14.2    # por encima de charge_rpm
+  charge_rpm: 3000
+  stator_max_v: 12.4        # --fault stator
+  temp_engine: { eq_idle: 75, eq_full: 95, tau_s: 150 }
+  temp_egt: { eq_idle: 300, eq_full: 700, tau_s: 4 }
+  temp_oil: { eq_idle: 70, eq_full: 105, tau_s: 400 }
+  fault_air_filter_egt_c: 40
+  fault_cooling_eq_c: 25
+  fault_cooling_tau_factor: 0.33   # tau del motor se multiplica: sube mas rapido
+  track: { length_m: 3000, jumps: 4, max_speed_kmh: 80, lat_g_max: 0.6, accel_ms2: 3.0, brake_ms2: 6.0,
+           jump_speed_kmh: 40, air_time_s: 0.6, landing_g_min: 3.0, landing_g_max: 5.0 }
+  shift_rpm_frac: 0.75      # sube de marcha al superar esta fraccion del corte
+  rpm_tau_s: 0.15
+  vibration_g: 0.25         # amplitud de vibracion a regimen de corte, proporcional a rpm
+  altitude_base_m: 50
+  altitude_swing_m: 8
+  noise:                    # sigma gaussiana por senal
+    default: 0.01
+    rpm: 20
+    battery_v: 0.03
+    temp_engine_c: 0.2
+    temp_egt_c: 3
+    temp_oil_c: 0.2
+    lat: 1.5e-5
+    lon: 1.5e-5
+    alt_m: 0.5
+    speed_kmh: 0.3
+    heading_deg: 1.0
+    accel_x_g: 0.02
+    accel_y_g: 0.02
+    accel_z_g: 0.02
+    roll_deg: 0.3
+    pitch_deg: 0.3
+    throttle_pct: 0.5
+    wheel_speed_kmh: 0.3
+    susp_mm: 1.0

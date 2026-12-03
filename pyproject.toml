@@ -1,0 +1,3 @@
+# Virtual uv workspace: no root package. Run `uv run simulator ...` / `uv run pytest` from here.
+[tool.uv.workspace]
+members = ["simulator"]

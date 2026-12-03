@@ -21,3 +21,7 @@ data/raw/
 # sistema
 .DS_Store
 Thumbs.db
+
+# simulator
+out/
+.pytest_cache/

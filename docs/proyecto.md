@@ -114,7 +114,7 @@ El ESP32 corre tareas separadas con FreeRTOS, escribe siempre primero en la SD y
 
 ### Formato de datos
 
-- Topics MQTT con estructura tipo Unified Namespace: `ltz400/{dispositivo}/telemetry/{señal}`, `ltz400/{dispositivo}/events` y `ltz400/{dispositivo}/status`.
+- Topics MQTT con estructura tipo Unified Namespace: `{vehículo}/{dispositivo}/telemetry` (lotes de ~1 s con todas las señales), `{vehículo}/{dispositivo}/events` y `{vehículo}/{dispositivo}/status`. Detalle en `docs/data-contract.md`.
 - Mensajes compactos: JSON para empezar y Protobuf o CBOR cuando el volumen crezca.
 - Cada muestra lleva marca de tiempo, identificador de sesión y número de secuencia, para detectar huecos y duplicados en el servidor.
 

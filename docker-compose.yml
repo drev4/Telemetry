@@ -35,6 +35,23 @@ services:
       timeout: 5s
       retries: 5
 
+  simulator:
+    profiles: [sim]
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    env_file: .env
+    environment:
+      # in-network broker address; the host port mapping does not apply here
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    volumes:
+      - ./vehicles:/app/vehicles:ro
+      - ./out:/app/out
+
 volumes:
   mosquitto-data:
   timescaledb-data:

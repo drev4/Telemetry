@@ -13,6 +13,10 @@ engine:
   idle_rpm: TODO           # manual Clymer 2003-2008
   redline_rpm: TODO
 initial_engine_hours: TODO
+drivetrain:
+  primary_ratio: TODO      # manual de servicio Suzuki
+  gear_ratios: [TODO, TODO, TODO, TODO, TODO]   # 1ª..5ª
+  final_ratio: TODO
 
 channels:                  # grupos de señales de docs/data-contract.md. enabled=false si el hardware no está montado
   rpm:             { enabled: true,  hz: 20,  phase: 1, signals: [rpm] }

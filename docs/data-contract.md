@@ -50,6 +50,14 @@ Each sample is `[signal, offset_ms, value]` relative to `t0`:
 }
 ```
 
+## Status message
+
+Retained, QoS 1. The last will is the same payload with `"online": false`; a clean shutdown publishes it explicitly too.
+
+```json
+{ "v": 1, "device": "ltz-01", "online": true, "fw": "0.1.0", "session": "0193a7c2-...", "ts": 1767225600000 }
+```
+
 ## Signals and units
 
 | Signal | Unit | Rate | Source |
@@ -70,8 +78,11 @@ Each sample is `[signal, offset_ms, value]` relative to `t0`:
 - `session` is a UUIDv7 created at ignition on; `seq` increases by one within the session.
   The server drops duplicates by `(session, seq)` and detects gaps.
 - **Session file** (ESP32 SD and simulator output): `{session}.ndjson.gz`. First line is a header
-  `{"type":"header","device","session","started_at","fw"}`; every following line is a message identical to MQTT.
+  `{"type":"header","v","vehicle","device","session","started_at","fw"}` (`started_at` in epoch ms UTC; `vehicle`
+  is needed because the file has no topic); every following line is a message identical to MQTT.
   If the ESP32 cannot compress, `.ndjson` is accepted.
+- A device only sends the channels with `enabled: true` in its vehicle profile, each at the profile's `hz`.
+- Values may arrive outside the physical range (sensor glitches); ingestion filters them, senders do not.
 - Upload is `POST /api/sessions/{session}/upload` and is idempotent: uploading the same file twice, or a file whose
   messages already arrived over MQTT, duplicates nothing.
 - `v` is the contract version. A breaking change bumps `v`, and ingestion accepts both versions while needed.
