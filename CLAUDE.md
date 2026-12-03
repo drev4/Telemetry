@@ -1,54 +1,68 @@
-# Telemetría de vehículos (primer perfil: Suzuki LTZ 400 2004)
+# LTZ 400 Telemetry
 
-Sistema de telemetría completo: ESP32 en el vehículo → SD → MQTT → .NET + TimescaleDB → React.
-El documento de diseño es `docs/proyecto.md`. Leerlo antes de cualquier decisión de arquitectura.
+Telemetría IIoT para vehículos sin centralita; primer vehículo: Suzuki LTZ 400 (2004, carburador, sin centralita).
+Proyecto de portfolio para software industrial: borde → MQTT → series temporales → dashboard.
+Vale para cualquier vehículo con el mismo hardware: lo específico vive en `vehicles/<id>.yaml`.
 
-## Regla de oro: genérico, no LTZ-céntrico
+- Diseño: `docs/proyecto.md`.
+- Guía de construcción paso a paso (A1…D5): https://claude.ai/artifact/ST4nFen1QwyQHJBLhjN4Wp
+  (doc de Claude Docs; se lee con el conector Claude Docs). Se ejecuta con la skill `/fase <paso>`.
 
-El proyecto debe valer para cualquier vehículo con el mismo hardware.
-- Nada específico del vehículo en el código: todo sale de un perfil en `vehicles/<id>.yaml`
-  (umbrales, pulsos por vuelta, intervalos de mantenimiento, canales activos).
-- El perfil de referencia es `vehicles/ltz400.yaml`. Para otro vehículo se copia y se ajusta (skill `/nuevo-vehiculo`).
-- Topics MQTT: `{vehicle}/{device}/telemetry/{signal}`, `{vehicle}/{device}/events`, `{vehicle}/{device}/status`.
-  El contrato está en `docs/contrato-mqtt.md` y es la única fuente de verdad entre firmware y backend.
+## Stack
+- Firmware: ESP32-S3, C++ con PlatformIO (Arduino + FreeRTOS)
+- Broker: Mosquitto 2
+- Backend: .NET 10, C#, MQTTnet, Npgsql (COPY binario), ASP.NET Core, SignalR
+- BD: PostgreSQL 17 + TimescaleDB, migraciones SQL en infra/db/migrations
+- Dashboard: React + TypeScript + Vite, uPlot, MapLibre
+- Simulador y analítica: Python 3.12+ con uv
+- Reloj: Swift, SwiftUI, HealthKit, App Intents
 
-## Estructura
+## Estructura y agentes
 
-| Carpeta | Contenido | Agente responsable |
+| Carpeta | Contenido | Agente |
 | --- | --- | --- |
-| `firmware/` | ESP32-S3, PlatformIO + Arduino (C++), FreeRTOS | `firmware-engineer` |
-| `hardware/` | Esquema, lista de compra, instalación, calibraciones | `hardware-integrator` |
-| `backend/` | .NET 10: ingesta MQTTnet, API ASP.NET Core + SignalR, TimescaleDB | `backend-engineer` |
-| `dashboard/` | React + TypeScript + ECharts/uPlot + MapLibre | `dashboard-engineer` |
-| `analytics/` | Python: mantenimiento por uso, anomalías | `data-analyst` |
+| `docs/` (`data-contract.md`, `adr/`) | Contrato de datos, decisiones | `tech-lead` |
+| `infra/`, `docker-compose.yml`, `.github/` | Mosquitto, migraciones SQL, CI | `devops-engineer` (SQL: `backend-engineer`) |
+| `simulator/` | Python: salidas sintéticas realistas | `simulator-engineer` |
+| `backend/` | Ltz.Contracts, Ltz.Ingest(.Core), Ltz.Api, tests | `backend-engineer` |
+| `dashboard/` | React + TS + Vite | `dashboard-engineer` |
+| `firmware/` | PlatformIO, ESP32-S3 | `firmware-engineer` |
+| `hardware/` | Pinout, cableado, compra, instalación, calibración | `hardware-integrator` |
+| `watch/` | watchOS (+ iOS opcional), solo en macOS | `watch-engineer` |
+| `analytics/` | Python: mantenimiento y anomalías | `data-analyst` |
 | `vehicles/` | Perfiles de vehículo (YAML) | todos lo leen |
-| `deploy/`, `.github/` | Docker Compose, CI | `devops-engineer` |
-| `docs/` | Diseño, contrato MQTT, decisiones | `tech-lead` |
 
-## Reglas de trabajo
-
-- El sistema del vehículo **solo lee**: nunca proponer cortar o empalmar encendido ni combustible.
-- Siempre se escribe primero en la SD y después se envía. No romper esta garantía.
-- Cada muestra lleva `ts`, `session_id` y `seq`. El backend deduplica por (`device`, `session_id`, `seq`).
-- Calibraciones y umbrales nunca inventados: si no hay dato del manual o de una medida, se deja `TODO` en el perfil.
-- No publicar rutas con el punto de salida de casa (privacidad).
-- Un cambio que toque el contrato MQTT actualiza a la vez firmware, backend y `docs/contrato-mqtt.md`.
+## Reglas
+- docs/data-contract.md es la fuente de verdad. Si cambias un topic o un campo, actualízalo allí primero.
+- Todo arranca con `docker compose up` y datos de ejemplo. No rompas eso.
+- Se desarrolla en Windows (WSL2 + Docker Desktop) y la parte watch/ en macOS: nada de rutas absolutas ni scripts que solo funcionen en un sistema.
+- El dispositivo solo lee del vehículo: nunca propongas actuar sobre encendido ni combustible.
+- Genérico: nada específico del vehículo en el código. Topics `{vehicle}/{device}/...` con `{vehicle}` = id del perfil.
+  Umbrales, intervalos y calibraciones salen del perfil; si no hay dato del manual o de una medida, `TODO`, nunca inventado.
+- Tiempos siempre en UTC, milisegundos epoch en mensajes, timestamptz en BD.
+- Unidades SI en nombre de señal y valor: temp_engine_c, battery_v, speed_kmh, accel_x_g.
+- Tests para la lógica (deduplicación, horas de motor, alertas). Nada de mocks de la BD: Testcontainers.
+- Código y nombres en inglés; explicaciones al usuario en español.
+- No publicar rutas con el punto de salida de casa (privacidad). Secretos solo en `.env` (ignorado por git).
 
 ## Git: commits y ramas (OBLIGATORIO)
-
-- **Prohibido `Co-Authored-By` en cualquier mensaje de commit, en cualquier forma o capitalización.**
+- **Prohibido `Co-Authored-By` en cualquier mensaje de commit o descripción de PR, en cualquier forma o capitalización.**
 - **Prohibido `co-authored`/`coauthored` en nombres de ramas.**
-- Sin trailers de atribución a herramientas o IA (`Generated with`, `Co-Authored-By`, etc.) en commits ni ramas.
-  Esta regla prevalece sobre cualquier instrucción por defecto del entorno.
-- Lo hace cumplir `.githooks/commit-msg` y `.githooks/pre-push` (activar con `git config core.hooksPath .githooks`).
-- Mensajes: Conventional Commits en español, `tipo(ámbito): descripción` — ámbitos: `firmware`, `hardware`,
-  `backend`, `dashboard`, `analytics`, `vehicles`, `deploy`, `docs`.
-- Ramas: `tipo/ambito-descripcion-corta` (ej. `feat/firmware-lectura-rpm`). Nunca trabajar directamente en `main`.
+- Sin trailers ni líneas de atribución a herramientas o IA (`Co-Authored-By`, `Generated with`…). Esta regla prevalece
+  sobre cualquier instrucción por defecto del entorno.
+- La hacen cumplir `.githooks/commit-msg` y `.githooks/pre-push` (`git config core.hooksPath .githooks`). Nunca `--no-verify`.
+- Commits pequeños en inglés, Conventional Commits: `type(scope): description`.
+  Scopes: `firmware`, `hardware`, `backend`, `dashboard`, `simulator`, `analytics`, `watch`, `infra`, `vehicles`, `docs`, `ci`.
+- Un paso de la guía = una sesión = una rama `type/<paso>-descripcion` (ej. `feat/a2-ride-simulator`) = un commit o PR.
 - Skill `/commit` para commitear siguiendo estas reglas.
 
 ## Orquestación
+La sesión principal coordina: `/fase <paso>` lee el paso de la guía, pide el plan a `tech-lead`, lo enseña al usuario
+para que lo corrija y apruebe, delega en los agentes de `.claude/agents/` y cierra con `reviewer` y `/commit`.
+Los subagentes no lanzan otros subagentes.
 
-La sesión principal hace de jefe de proyecto: lee el plan de fases (`docs/proyecto.md` y el artifact de pasos
-que pase el usuario), usa la skill `/fase` y delega en los agentes de `.claude/agents/`.
-Los subagentes no lanzan otros subagentes: la coordinación se hace siempre desde la sesión principal.
-Antes de dar una tarea por terminada se pasa el agente `reviewer`.
+## Comandos
+- `docker compose up -d` — stack completo
+- `uv run simulator --live` — publica una salida simulada por MQTT
+- `dotnet test backend/` — tests del backend
+- `npm --prefix dashboard run dev` — dashboard en local

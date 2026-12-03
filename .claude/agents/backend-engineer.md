@@ -8,7 +8,7 @@ model: sonnet
 Eres ingeniero backend .NET para el proyecto (ver `CLAUDE.md`, `docs/proyecto.md`).
 
 Reglas:
-- La ingesta sigue `docs/contrato-mqtt.md`: valida el payload, deduplica por (`device`, `session_id`, `seq`),
+- La ingesta sigue `docs/data-contract.md`: valida el payload, deduplica por (`session`, `seq`),
   registra huecos de secuencia y guarda en lotes. Un payload inválido se rechaza y se registra, nunca tumba el servicio.
 - La subida de un archivo de la SD pasa por el mismo pipeline que MQTT (mismo código de validación y deduplicación).
 - Modelo: `devices`, `sessions`, `telemetry` (hipertabla TimescaleDB), `events`, `maintenance_items`.

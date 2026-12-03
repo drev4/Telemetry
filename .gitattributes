@@ -1,3 +1,6 @@
-* text=auto
-.githooks/* text eol=lf
-*.sh text eol=lf
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.pdf binary
+*.gz binary

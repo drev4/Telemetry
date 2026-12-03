@@ -1,26 +1,30 @@
-# Telemetría para vehículos off-road
+# LTZ 400 Telemetry
 
-Sistema de telemetría de extremo a extremo: un ESP32 en el vehículo lee sensores, guarda todo en una SD y lo envía por MQTT;
-una plataforma propia (.NET + TimescaleDB + React) lo convierte en mantenimiento por uso real, alertas y análisis de cada salida.
+> Provisional README — the real one (dashboard GIF, architecture diagram) comes in step D5.
 
-Desarrollado sobre una Suzuki LT-Z400 (2004), pero vale para cualquier vehículo con el mismo hardware:
-todo lo específico del vehículo vive en un perfil `vehicles/<id>.yaml`.
+End-to-end IIoT telemetry for vehicles without an ECU: an ESP32 reads sensors, stores everything on SD and sends it
+over MQTT; a .NET + TimescaleDB + React platform turns it into usage-based maintenance, alerts and ride analysis.
+Built on a 2004 Suzuki LT-Z400, but vehicle-agnostic: everything vehicle-specific lives in `vehicles/<id>.yaml`.
 
-| Carpeta | Contenido |
+| Folder | Content |
 | --- | --- |
-| `firmware/` | ESP32-S3 (PlatformIO, C++, FreeRTOS) |
-| `hardware/` | Esquema, lista de compra, instalación, calibración |
-| `backend/` | .NET 10: ingesta MQTT, API + SignalR, TimescaleDB |
+| `docs/` | Design (`proyecto.md`), data contract, ADRs |
+| `infra/` | Mosquitto config, SQL migrations |
+| `simulator/` | Synthetic rides (Python) |
+| `backend/` | .NET 10: MQTT ingestion, API + SignalR |
 | `dashboard/` | React + TypeScript |
-| `analytics/` | Mantenimiento por condición y detección de anomalías (Python) |
-| `vehicles/` | Perfiles de vehículo |
-| `deploy/` | Docker Compose |
-| `docs/` | Diseño (`proyecto.md`) y contrato MQTT |
+| `firmware/` | ESP32-S3 (PlatformIO) |
+| `hardware/` | Pinout, wiring, shopping list, installation |
+| `watch/` | Apple Watch app (Swift) |
+| `analytics/` | Maintenance and anomaly detection (Python) |
+| `vehicles/` | Vehicle profiles |
 
-## Puesta en marcha
+## Getting started
 
 ```sh
-git config core.hooksPath .githooks   # obligatorio: activa las reglas de commits y ramas
+git config core.hooksPath .githooks   # required: enforces commit and branch rules
+cp .env.example .env                  # then change the passwords
+docker compose up -d                  # Mosquitto + TimescaleDB
 ```
 
-Diseño completo en [docs/proyecto.md](docs/proyecto.md).
+License: MIT.

@@ -11,7 +11,7 @@ Comprueba, en este orden:
 1. **Git:** ningún mensaje de commit ni nombre de rama contiene `Co-Authored-By`/`co-authored` ni atribución a herramientas.
    Rama con formato `tipo/ambito-descripcion`. No se trabaja en `main`.
 2. **Corrección:** bugs, casos límite, condiciones de carrera (ISR/FreeRTOS), pérdida de datos (SD primero, cierre limpio).
-3. **Contrato:** firmware, backend y `docs/contrato-mqtt.md` coinciden.
+3. **Contrato:** simulador, firmware, backend, reloj y `docs/data-contract.md` coinciden.
 4. **Genericidad:** nada específico del vehículo en código; valores en `vehicles/<id>.yaml`, sin calibraciones inventadas.
 5. **Seguridad:** secretos fuera de git, validación en los límites, el sistema solo lee del vehículo, privacidad de rutas.
 6. **Tests:** la lógica nueva no trivial tiene test y pasa.

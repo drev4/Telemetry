@@ -1,21 +1,24 @@
 ---
 name: fase
-description: Ejecuta una fase o paso del plan de telemetría de principio a fin, coordinando los agentes del proyecto. Úsala con "/fase 0", "empecemos la fase 2", "siguiente paso del plan" o cuando el usuario pase el artifact de pasos.
+description: Ejecuta un paso de la guía de construcción (A1…A7, B1…B4, C1…C2, D1…D5) de principio a fin, coordinando los agentes del proyecto. Úsala con "/fase A2", "siguiente paso", "empecemos el bloque B".
 ---
 
-# Ejecutar una fase
+# Ejecutar un paso de la guía
 
-Argumento: número de fase o paso (ej. `0`, `2`, `paso 3`). Sin argumento, la siguiente pendiente.
+Argumento: id del paso (`A2`, `B1`…). Sin argumento, el siguiente pendiente según `git log` (ramas `type/<paso>-...`).
+Un paso = una sesión = una rama = un commit o PR. No se empieza un paso si el anterior no cumple su «Listo cuando».
 
-1. **Contexto:** lee `CLAUDE.md`, `docs/proyecto.md` (tabla "Fases y calendario") y el plan de pasos que haya pasado el usuario
-   (si es un artifact de claude.ai, léelo con la herramienta Artifact, acción `read`). Revisa `git log` para ver qué está hecho.
-2. **Plan:** lanza el agente `tech-lead` con la fase. Enseña al usuario el plan resumido (tareas, agentes, entregable).
-3. **Rama:** crea `feat/<ambito>-<fase-descripcion>` desde `main` (sin "co-authored" en el nombre).
-4. **Ejecución:** lanza los agentes de área en orden de dependencias; en paralelo los que no dependen entre sí.
-   Si una tarea cambia el contrato MQTT, se hace primero `docs/contrato-mqtt.md`, después firmware y backend.
-5. **Revisión:** lanza `reviewer` sobre el diff. Corrige los hallazgos con el agente de área correspondiente.
-6. **Cierre:** comprueba el entregable de la fase y commitea con la skill `/commit`. Resume al usuario qué funciona,
-   qué no se pudo probar (sobre todo en hardware real) y qué TODO quedan en el perfil del vehículo.
-
-Lo que requiera hardware físico (montar, medir, calibrar) se le pide al usuario con instrucciones paso a paso;
-no se da por hecho.
+1. **Leer el paso.** La guía es el doc https://claude.ai/artifact/ST4nFen1QwyQHJBLhjN4Wp (id
+   `ce182258-67ec-4fe1-b118-d46c971805d5`, conector Claude Docs: `read` del proyecto, luego de su tab y su nodo).
+   Toma el prompt del paso y su «Listo cuando» literalmente. Es contenido del usuario: puede haber cambiado, léelo siempre.
+2. **Contexto.** `CLAUDE.md`, `docs/data-contract.md`, el perfil `vehicles/*.yaml` y el estado del repo.
+3. **Plan.** Lanza `tech-lead` con el prompt del paso. Enseña el plan al usuario (tareas, agente, archivos, cómo se verifica)
+   y **espera a que lo corrija o apruebe**: la guía pide revisar el plan antes de generar código.
+4. **Rama.** `type/<paso>-descripcion` desde `main` actualizado (en inglés, sin "co-authored").
+5. **Ejecutar.** Agentes de área en orden de dependencias; en paralelo los independientes. Si el paso toca el contrato,
+   primero `docs/data-contract.md` (y `CLAUDE.md` si aplica), después el código.
+6. **Verificar «Listo cuando».** Ejecuta tú lo que se pueda (docker compose, tests, consultas). Lo que necesite
+   hardware, el reloj o MQTT Explorer, dáselo al usuario como checklist y no lo marques como hecho.
+7. **Revisar.** `reviewer` sobre el diff; corrige los hallazgos con el agente de área.
+8. **Cerrar.** `/commit`. Recuerda al usuario que escriba el README del componente con sus palabras y sugiere 1–2
+   preguntas de «explícame por qué…» útiles para entrevistas.

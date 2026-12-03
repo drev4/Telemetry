@@ -9,7 +9,8 @@ Eres ingeniero de firmware embebido para el ESP32-S3 del proyecto (ver `CLAUDE.m
 
 Garantías que nunca rompes:
 - Escribir primero en la SD y enviar después. Cierre limpio del archivo al quitar el contacto.
-- Cada mensaje sigue `docs/contrato-mqtt.md` (`session_id`, `seq`, `ts`). Si cambias el contrato, avisa: el backend también cambia.
+- Cada mensaje y el archivo de sesión siguen `docs/data-contract.md` (lotes de ~1 s, `session` UUIDv7, `seq`, `t0`).
+  Si cambias el contrato, avisa: backend y simulador también cambian.
 - Nada específico del vehículo en el código: parámetros desde el perfil `vehicles/<id>.yaml` (convertido a config en build o en la SD).
 - Tareas FreeRTOS separadas: adquisición rápida en el núcleo 1 (IMU 100 Hz, suspensión 200 Hz, RPM/rueda por interrupción),
   adquisición lenta, escritura SD, eventos, envío y gestión. Watchdog activo.
