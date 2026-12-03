@@ -1,0 +1,13 @@
+#!/bin/sh
+# Último candado: ninguna rama ni commit que se suba puede llevar coautoría (ver CLAUDE.md).
+zero=0000000000000000000000000000000000000000
+while read local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  if echo "$remote_ref" | grep -qiE 'co-?authored'; then
+    echo "ERROR: rama '$remote_ref' prohibida (contiene 'co-authored')." >&2; exit 1
+  fi
+  if [ "$remote_sha" = "$zero" ]; then range="$local_sha"; else range="$remote_sha..$local_sha"; fi
+  if git log --format=%B "$range" | grep -qiE 'co-?authored|generated with'; then
+    echo "ERROR: hay commits con 'Co-Authored-By' o atribución en $remote_ref. Reescríbelos antes de subir." >&2; exit 1
+  fi
+done

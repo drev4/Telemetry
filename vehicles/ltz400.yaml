@@ -1,0 +1,50 @@
+# Perfil de vehículo. Todo lo específico del vehículo vive aquí, nunca en el código.
+# Para otro vehículo: copiar este archivo (skill /nuevo-vehiculo). Valores TODO = pendientes de manual o medida.
+id: ltz400                 # prefijo de los topics MQTT
+name: Suzuki LT-Z400
+year: 2004
+engine:
+  type: monocilindrico-4t
+  cooling: liquida
+  lubrication: carter-seco
+  fuel: carburador         # Mikuni BSR36, sin centralita
+  ignition: CDI
+  sparks_per_rev: TODO     # medir con la pinza: chispa perdida o no
+  idle_rpm: TODO           # manual Clymer 2003-2008
+  redline_rpm: TODO
+initial_engine_hours: TODO
+
+channels:                  # señal -> fase y frecuencia (Hz). enabled=false si el hardware no está montado
+  rpm:          { enabled: true,  hz: 20,  phase: 1 }
+  battery_v:    { enabled: true,  hz: 1,   phase: 1 }
+  engine_temp:  { enabled: true,  hz: 1,   phase: 1 }
+  egt:          { enabled: true,  hz: 2,   phase: 1 }
+  gps:          { enabled: true,  hz: 10,  phase: 1 }
+  imu:          { enabled: true,  hz: 100, phase: 1 }
+  throttle:     { enabled: false, hz: 50,  phase: 2 }
+  wheel_speed:  { enabled: false, hz: 20,  phase: 2 }
+  suspension:   { enabled: false, hz: 200, phase: 3 }
+  oil_temp:     { enabled: false, hz: 1,   phase: 3 }
+
+calibration:               # se rellena con la skill /calibrar
+  battery_divider_ratio: TODO   # divisor 100k/22k teórico 0.1803, medir con multímetro
+  wheel_pulses_per_rev: TODO
+  wheel_circumference_m: TODO
+  throttle_adc_closed: TODO
+  throttle_adc_open: TODO
+
+alerts:
+  charging:                # fallo de estator/regulador
+    min_rpm: 3000
+    min_voltage: 13.5
+  engine_temp_max_c: TODO
+  egt_max_c: TODO
+  impact_g: TODO
+
+maintenance:               # intervalos en horas de motor ponderadas por carga (manual de servicio Suzuki)
+  - { item: aceite,          interval_h: TODO }
+  - { item: filtro_aceite,   interval_h: TODO }
+  - { item: filtro_aire,     interval_h: TODO }
+  - { item: bujia,           interval_h: TODO }
+  - { item: holgura_valvulas, interval_h: TODO }
+  - { item: refrigerante,    interval_h: TODO }

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Rechaza cualquier trailer de coautoría o atribución (regla del proyecto, ver CLAUDE.md).
+if grep -qiE 'co-?authored|generated with' "$1"; then
+  echo "ERROR: el mensaje de commit contiene 'Co-Authored-By' o atribución. Está prohibido en este repo." >&2
+  exit 1
+fi
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+if echo "$branch" | grep -qiE 'co-?authored'; then
+  echo "ERROR: el nombre de rama '$branch' contiene 'co-authored'. Está prohibido en este repo." >&2
+  exit 1
+fi

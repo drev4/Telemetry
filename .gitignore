@@ -1,0 +1,23 @@
+# secretos
+.env
+*.env.local
+# firmware
+.pio/
+# .NET
+bin/
+obj/
+*.user
+# node
+node_modules/
+dist/
+# python
+__pycache__/
+.venv/
+*.ipynb_checkpoints
+# datos reales de salidas (pueden contener la ubicación de casa)
+data/raw/
+# Claude Code local
+.claude/settings.local.json
+# sistema
+.DS_Store
+Thumbs.db
