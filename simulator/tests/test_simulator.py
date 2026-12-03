@@ -1,5 +1,6 @@
 import gzip
 import json
+import os
 import statistics
 import uuid
 from pathlib import Path
@@ -126,3 +127,17 @@ def test_file_header_and_cli(tmp_path, monkeypatch, capsys):
     assert set(head) == {"type", "v", "vehicle", "device", "session", "started_at", "fw"}
     assert f.name == f"{head['session']}.ndjson.gz" and head["vehicle"] == "test"
     assert [m["seq"] for m in lines[1:]] == list(range(6))
+
+
+def test_load_dotenv_keeps_real_env(tmp_path, monkeypatch):
+    from simulator import cli
+
+    env = tmp_path / ".env"
+    env.write_text("# comment\nSIM_T_A=from_file\nSIM_T_B='quoted'\nSIM_T_C=from_file\n", encoding="utf-8")
+    monkeypatch.setenv("SIM_T_C", "real")
+    for k in ("SIM_T_A", "SIM_T_B"):
+        monkeypatch.delenv(k, raising=False)
+    cli.load_dotenv(env)
+    assert (os.environ["SIM_T_A"], os.environ["SIM_T_B"], os.environ["SIM_T_C"]) == ("from_file", "quoted", "real")
+    for k in ("SIM_T_A", "SIM_T_B"):
+        monkeypatch.delenv(k)

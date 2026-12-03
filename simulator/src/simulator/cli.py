@@ -41,8 +41,19 @@ def positive(text: str) -> float:
     return x
 
 
+def load_dotenv(path: Path = Path(".env")) -> None:
+    """Read KEY=VALUE lines from ./.env like compose's env_file; real environment variables win."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="simulator", description="Synthetic ride following docs/data-contract.md")
+    load_dotenv()
+    ap =argparse.ArgumentParser(prog="simulator", description="Synthetic ride following docs/data-contract.md")
     ap.add_argument("--live", action="store_true", help="publish to MQTT (and also write the file)")
     ap.add_argument("--file", action="store_true", help="write {session}.ndjson.gz to ./out, no MQTT, full speed")
     ap.add_argument("--vehicle", help="profile id in vehicles/ (default: the only one)")
