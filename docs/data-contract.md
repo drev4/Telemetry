@@ -16,7 +16,7 @@ would saturate 4G and the broker (see `docs/adr/001-batched-telemetry-messages.m
 | `{vehicle}/{device}/telemetry` | Batch of ~1 s of samples | 1 | No |
 | `{vehicle}/{device}/events` | Overheat, charging fault, impact, watch marker | 1 | No |
 | `{vehicle}/{device}/status` | Online, firmware version, current session (last will `online:false`) | 1 | Yes |
-| `{vehicle}/{device}/rider` | Rider heart rate from the watch | 1 | No |
+| `{vehicle}/{device}/rider` | Rider heart rate from the watch (subscribed and counted as unhandled; format defined in block C) | 1 | No |
 
 ## Telemetry message
 
@@ -60,18 +60,45 @@ Retained, QoS 1. The last will is the same payload with `"online": false`; a cle
 
 ## Signals and units
 
-| Signal | Unit | Rate | Source |
-| --- | --- | --- | --- |
-| `rpm` | rpm | 20 Hz | Inductive clamp |
-| `battery_v` | V | 1 Hz | Resistive divider |
-| `temp_engine_c`, `temp_egt_c` | °C | 1–2 Hz | K thermocouples |
-| `lat`, `lon`, `alt_m`, `speed_kmh`, `heading_deg` | deg, m, km/h | 10 Hz | GPS |
-| `accel_x_g`, `accel_y_g`, `accel_z_g`, `roll_deg`, `pitch_deg` | g, deg | 100 Hz | IMU |
-| `throttle_pct` | % | 50 Hz | Throttle sensor |
-| `wheel_speed_kmh` | km/h | 20 Hz | Hall sensor |
-| `susp_fl_mm`, `susp_fr_mm`, `susp_rl_mm`, `susp_rr_mm` | mm | 200 Hz | Linear potentiometers |
-| `temp_oil_c` | °C | 1 Hz | NTC |
-| `hr_bpm` | bpm | ~1 Hz | Apple Watch |
+Valid range = physical/sensor limits used by ingestion to drop glitches (`Ingest:SignalRanges` in the ingest
+`appsettings.json` mirrors this column). A signal without range would be accepted; every signal below has one.
+The simulator glitch values `-999` and `99999` fall outside all of them.
+
+| Signal | Unit | Valid range | Rate | Source |
+| --- | --- | --- | --- | --- |
+| `rpm` | rpm | 0 – 20000 | 20 Hz | Inductive clamp |
+| `battery_v` | V | 0 – 30 | 1 Hz | Resistive divider |
+| `temp_engine_c`, `temp_oil_c` | °C | -50 – 400 | 1–2 Hz / 1 Hz | K thermocouple / NTC |
+| `temp_egt_c` | °C | -50 – 1400 | 1–2 Hz | K thermocouple |
+| `lat` | deg | -90 – 90 | 10 Hz | GPS |
+| `lon` | deg | -180 – 180 | 10 Hz | GPS |
+| `alt_m` | m | -500 – 9000 | 10 Hz | GPS |
+| `speed_kmh`, `wheel_speed_kmh` | km/h | 0 – 300 | 10 Hz / 20 Hz | GPS / Hall sensor |
+| `heading_deg` | deg | 0 – 360 | 10 Hz | GPS |
+| `accel_x_g`, `accel_y_g`, `accel_z_g` | g | -32 – 32 | 100 Hz | IMU |
+| `roll_deg`, `pitch_deg` | deg | -180 – 180 | 100 Hz | IMU |
+| `throttle_pct` | % | 0 – 100 | 50 Hz | Throttle sensor |
+| `susp_fl_mm`, `susp_fr_mm`, `susp_rl_mm`, `susp_rr_mm` | mm | -50 – 500 | 200 Hz | Linear potentiometers |
+| `hr_bpm` | bpm | 20 – 250 | ~1 Hz | Apple Watch |
+
+## Ingestion rules
+
+Implemented by `Ltz.Ingest.Core` (`docs/adr/004-ingest-pipeline.md`); MQTT and the file upload share it.
+
+- **Rejected messages** (nothing stored, logged and counted in `ingest_messages_rejected_total{reason}`):
+  `bad_topic` (not `{vehicle}/{device}/{kind}` or ids outside `[A-Za-z0-9_-]`), `bad_json` (also NUL characters in `type`, `severity` or `detail`), `version` (`v != 1`),
+  `missing_field` (a required field is missing or has the wrong type, including `seq < 0` or a time outside the
+  representable range), `bad_session` (`session` is not a UUID), `device_mismatch` (payload `device` differs from
+  the topic), `bad_samples` (a sample is not `[string, integer offset_ms, finite number]`).
+- **Dropped samples**: a sample whose signal is unknown, or whose value is outside the valid range, is dropped
+  and counted in `ingest_samples_filtered_total{signal}` (`unknown` for unknown signals); the rest of the message is kept.
+  The message still consumes its `seq`.
+- **Session lifecycle**: opened by the first `telemetry` or `events` message of a `session` (not by `status`).
+  Closed by `status` with `online:false` for that session (a status for an unknown session is ignored), or when
+  no message of the session arrived for `Ingest:SessionIdleTimeout` (default 2 min, server clock). Closing
+  stores the summary and sets `ended_at` to the last sample time. Late data for a closed session reopens it
+  and the next close recomputes the summary.
+- **Gaps**: `seq` values missing when a session closes are logged as a warning.
 
 ## Rules
 

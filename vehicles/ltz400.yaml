@@ -12,6 +12,7 @@ engine:
   sparks_per_rev: TODO     # medir con la pinza: chispa perdida o no
   idle_rpm: TODO           # manual Clymer 2003-2008
   redline_rpm: TODO
+  engine_hours_min_rpm: TODO   # rpm por encima de la cual cuenta hora de motor; la guía sugiere 1800, pendiente de manual
 initial_engine_hours: TODO
 drivetrain:
   primary_ratio: TODO      # manual de servicio Suzuki
