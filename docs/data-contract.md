@@ -60,26 +60,29 @@ Retained, QoS 1. The last will is the same payload with `"online": false`; a cle
 
 ## Signals and units
 
-Valid range = physical/sensor limits used by ingestion to drop glitches (`Ingest:SignalRanges` in the ingest
+Valid range = measurement range of the sensor listed in `docs/proyecto.md` (datasheet) or the definition of the quantity; "provisional" = no source yet. Physical/sensor limits used by ingestion to drop glitches (`Ingest:SignalRanges` in the ingest
 `appsettings.json` mirrors this column). A signal without range would be accepted; every signal below has one.
 The simulator glitch values `-999` and `99999` fall outside all of them.
 
 | Signal | Unit | Valid range | Rate | Source |
 | --- | --- | --- | --- | --- |
-| `rpm` | rpm | 0 – 20000 | 20 Hz | Inductive clamp |
-| `battery_v` | V | 0 – 30 | 1 Hz | Resistive divider |
-| `temp_engine_c`, `temp_oil_c` | °C | -50 – 400 | 1–2 Hz / 1 Hz | K thermocouple / NTC |
-| `temp_egt_c` | °C | -50 – 1400 | 1–2 Hz | K thermocouple |
+| `rpm` | rpm | 0 – 20000 (provisional, TODO: engine cut-off not in the service manual) | 20 Hz | Inductive clamp |
+| `battery_v` | V | 0 – 17.2 (ESP32-S3 ADC max 3.1 V at 11 dB ÷ nominal divider 0.1803; recompute after `/calibrar`) | 1 Hz | Resistive divider |
+| `temp_engine_c` | °C | -200 – 1350 (MAX31855K type K range) | 1–2 Hz | K thermocouple |
+| `temp_oil_c` | °C | -50 – 400 (provisional, TODO: NTC not chosen) | 1 Hz | NTC |
+| `temp_egt_c` | °C | -200 – 1350 (MAX31855K type K range) | 1–2 Hz | K thermocouple |
 | `lat` | deg | -90 – 90 | 10 Hz | GPS |
 | `lon` | deg | -180 – 180 | 10 Hz | GPS |
-| `alt_m` | m | -500 – 9000 | 10 Hz | GPS |
-| `speed_kmh`, `wheel_speed_kmh` | km/h | 0 – 300 | 10 Hz / 20 Hz | GPS / Hall sensor |
+| `alt_m` | m | -500 – 80000 (NEO-M9N max altitude; min provisional, TODO) | 10 Hz | GPS |
+| `speed_kmh` | km/h | 0 – 1800 (NEO-M9N max velocity 500 m/s) | 10 Hz | GPS |
+| `wheel_speed_kmh` | km/h | 0 – 300 (provisional, TODO: Hall sensor not chosen) | 20 Hz | Hall sensor |
 | `heading_deg` | deg | 0 – 360 | 10 Hz | GPS |
-| `accel_x_g`, `accel_y_g`, `accel_z_g` | g | -32 – 32 | 100 Hz | IMU |
-| `roll_deg`, `pitch_deg` | deg | -180 – 180 | 100 Hz | IMU |
+| `accel_x_g`, `accel_y_g`, `accel_z_g` | g | -16 – 16 (BNO085 full scale ±8 g, ×2 so saturation overshoot is kept; TODO bench check) | 100 Hz | IMU |
+| `roll_deg` | deg | -180 – 180 | 100 Hz | IMU |
+| `pitch_deg` | deg | -90 – 90 (ZYX Euler, `asin`; TODO confirm firmware convention) | 100 Hz | IMU |
 | `throttle_pct` | % | 0 – 100 | 50 Hz | Throttle sensor |
-| `susp_fl_mm`, `susp_fr_mm`, `susp_rl_mm`, `susp_rr_mm` | mm | -50 – 500 | 200 Hz | Linear potentiometers |
-| `hr_bpm` | bpm | 20 – 250 | ~1 Hz | Apple Watch |
+| `susp_fl_mm`, `susp_fr_mm`, `susp_rl_mm`, `susp_rr_mm` | mm | -50 – 500 (provisional, TODO: 0 – travel of the chosen potentiometer) | 200 Hz | Linear potentiometers |
+| `hr_bpm` | bpm | 20 – 250 (provisional, no published source) | ~1 Hz | Apple Watch |
 
 ## Ingestion rules
 

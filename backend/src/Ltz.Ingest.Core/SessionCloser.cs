@@ -49,8 +49,10 @@ public sealed class SessionCloser(NpgsqlDataSource db, VehicleProfiles profiles,
         if (await cmd.ExecuteScalarAsync(ct) is not string vehicle) return false; // unknown session
 
         var t = profiles.Get(vehicle);
-        if (t.EngineHoursMinRpm is null || t.ImpactG is null)
-            log.LogWarning("Vehicle {Vehicle} has no engine_hours_min_rpm/impact_g (TODO): engine_hours and impacts stored as NULL", vehicle);
+        if (t.EngineHoursMinRpm is null)
+            log.LogWarning("Vehicle {Vehicle} has no engine.engine_hours_min_rpm (TODO): engine_hours stored as NULL", vehicle);
+        if (t.ImpactG is null)
+            log.LogWarning("Vehicle {Vehicle} has no alerts.impact_g (TODO): impacts stored as NULL", vehicle);
 
         // Lock the row first so the summary statement (own snapshot) sees every batch committed before the lock;
         // BatchWriter takes FOR SHARE on sessions it writes to, so the two cannot interleave.
