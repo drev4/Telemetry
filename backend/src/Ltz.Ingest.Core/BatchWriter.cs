@@ -6,6 +6,9 @@ using NpgsqlTypes;
 
 namespace Ltz.Ingest.Core;
 
+/// <summary>Messages written for the first time vs skipped as already received (by session and seq).</summary>
+public readonly record struct FlushResult(int Fresh, int Duplicates);
+
 /// <summary>Batches messages from the channel and writes each batch in one transaction (dedup ledger, COPY, events).</summary>
 public sealed class BatchWriter(
     NpgsqlDataSource db, SessionCloser closer, IngestOptions options, IngestMetrics metrics, ILogger<BatchWriter> log)
@@ -13,7 +16,7 @@ public sealed class BatchWriter(
     private static readonly DateTime Epoch = DateTime.UnixEpoch;
     private static DateTime Utc(long ms) => Epoch.AddMilliseconds(ms);
 
-    private static int Rows(IngestMessage m) => m switch
+    public static int Rows(IngestMessage m) => m switch
     {
         TelemetryMessage t => t.Samples.Count,
         EventMessage => 1,
@@ -70,7 +73,7 @@ public sealed class BatchWriter(
         {
             try
             {
-                await FlushAsync(batch, ct);
+                await FlushAsync(batch, ct: ct);
                 return true;
             }
             catch (PostgresException e) when (!e.IsTransient)
@@ -86,11 +89,12 @@ public sealed class BatchWriter(
         }
     }
 
-    public async Task FlushAsync(IReadOnlyList<IngestMessage> batch, CancellationToken ct = default)
+    /// <summary>Writes one batch in a transaction. <paramref name="source"/> is "live" (MQTT) or "upload" (SD file).</summary>
+    public async Task<FlushResult> FlushAsync(IReadOnlyList<IngestMessage> batch, string source = "live", CancellationToken ct = default)
     {
         var tel = batch.OfType<TelemetryMessage>().ToList();
         var ev = batch.OfType<EventMessage>().ToList();
-        if (tel.Count + ev.Count == 0) return;
+        if (tel.Count + ev.Count == 0) return new FlushResult(0, 0);
 
         // (session, seq, device, vehicle, first time ms) for every message that carries a seq
         var all = tel.Select(t => (t.Session, t.Seq, t.Device, t.Vehicle, Ms: t.T0))
@@ -111,7 +115,7 @@ public sealed class BatchWriter(
         var sessions = all.GroupBy(a => a.Session).Select(g => (Id: g.Key, g.First().Device, Start: Utc(g.Min(a => a.Ms)))).ToList();
         await using (var cmd = new NpgsqlCommand("""
             INSERT INTO sessions (id, device_id, started_at, source)
-            SELECT id, device, start, 'live' FROM unnest($1, $2, $3) AS u(id, device, start)
+            SELECT id, device, start, $4 FROM unnest($1, $2, $3) AS u(id, device, start)
             ON CONFLICT (id) DO UPDATE SET started_at = EXCLUDED.started_at
               WHERE EXCLUDED.started_at < sessions.started_at
             """, conn, tx))
@@ -119,6 +123,7 @@ public sealed class BatchWriter(
             cmd.Parameters.Add(Arr(sessions.Select(s => s.Id).ToArray(), NpgsqlDbType.Uuid));
             cmd.Parameters.Add(Arr(sessions.Select(s => s.Device).ToArray(), NpgsqlDbType.Text));
             cmd.Parameters.Add(Arr(sessions.Select(s => s.Start).ToArray(), NpgsqlDbType.TimestampTz));
+            cmd.Parameters.AddWithValue(source);
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
@@ -127,22 +132,26 @@ public sealed class BatchWriter(
             "INSERT INTO received_messages (session_id, seq) SELECT * FROM unnest($1, $2) ON CONFLICT DO NOTHING RETURNING session_id, seq",
             conn, tx))
         {
-            cmd.Parameters.Add(Arr(all.Select(a => a.Session).ToArray(), NpgsqlDbType.Uuid));
-            cmd.Parameters.Add(Arr(all.Select(a => a.Seq).ToArray(), NpgsqlDbType.Bigint));
+            // sorted keys: concurrent writers (MQTT and uploads) take the row locks in the same order
+            var keys = all.OrderBy(a => a.Session).ThenBy(a => a.Seq).ToList();
+            cmd.Parameters.Add(Arr(keys.Select(a => a.Session).ToArray(), NpgsqlDbType.Uuid));
+            cmd.Parameters.Add(Arr(keys.Select(a => a.Seq).ToArray(), NpgsqlDbType.Bigint));
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) fresh.Add((r.GetGuid(0), r.GetInt64(1)));
         }
 
-        // Reopen only sessions that got new data (a duplicate-only replay must not). FOR SHARE makes a concurrent
-        // SessionCloser wait for this commit, so its summary always sees the data.
+        // Reopen only sessions that got new data (a duplicate-only replay must not), and mark as 'mixed' those whose
+        // other source adds new messages. FOR SHARE makes a concurrent SessionCloser wait for this commit.
         var reopen = fresh.Select(f => f.Item1).Distinct().ToArray();
         if (reopen.Length > 0)
         {
             await using var cmd = new NpgsqlCommand("""
                 WITH locked AS (SELECT id FROM sessions WHERE id = ANY($1) FOR SHARE)
-                UPDATE sessions SET ended_at = NULL WHERE id IN (SELECT id FROM locked) AND ended_at IS NOT NULL
+                UPDATE sessions SET ended_at = NULL, source = CASE WHEN source = $2 THEN source ELSE 'mixed' END
+                WHERE id IN (SELECT id FROM locked) AND (ended_at IS NOT NULL OR source NOT IN ($2, 'mixed'))
                 """, conn, tx);
             cmd.Parameters.Add(Arr(reopen, NpgsqlDbType.Uuid));
+            cmd.Parameters.AddWithValue(source);
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
@@ -187,7 +196,9 @@ public sealed class BatchWriter(
 
         await tx.CommitAsync(ct);
         metrics.RowsWritten(rows);
-        metrics.Duplicate(tel.Count + ev.Count - newTel.Count - newEv.Count);
+        var duplicates = tel.Count + ev.Count - newTel.Count - newEv.Count;
+        metrics.Duplicate(duplicates);
+        return new FlushResult(newTel.Count + newEv.Count, duplicates);
     }
 
     private static NpgsqlParameter Arr<T>(T[] values, NpgsqlDbType type) =>

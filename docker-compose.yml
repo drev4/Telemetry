@@ -75,6 +75,31 @@ services:
     volumes:
       - ./vehicles:/app/vehicles:ro
 
+  api:
+    build:
+      context: ./backend
+      args:
+        APP: Ltz.Api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${API_PORT:-8081}:8080"  # localhost only until track trimming and read auth exist (privacy)
+    environment:
+      ConnectionStrings__Telemetry: Host=timescaledb;Port=5432;Database=${POSTGRES_DB:-telemetry};Username=${POSTGRES_USER:?set POSTGRES_USER in .env};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};Gss Encryption Mode=Disable
+      Mqtt__Host: mosquitto
+      Mqtt__Port: "1883"
+      Mqtt__Username: ${MQTT_USER:?set MQTT_USER in .env}
+      Mqtt__Password: ${MQTT_PASSWORD:?set MQTT_PASSWORD in .env}
+      Mqtt__ClientId: ${MQTT_API_CLIENT_ID:-api-live}
+      Api__UploadKey: ${API_UPLOAD_KEY:?set API_UPLOAD_KEY in .env}
+      Ingest__VehiclesPath: /app/vehicles
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_healthy
+    volumes:
+      - ./vehicles:/app/vehicles:ro
+
   simulator:
     profiles: [sim]
     build:

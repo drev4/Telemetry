@@ -6,4 +6,9 @@
     <PackageReference Include="Npgsql" Version="10.0.1" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- shared by Ltz.Ingest and Ltz.Api: flows to their output through the project reference -->
+    <Content Include="ingestsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 </Project>

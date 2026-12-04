@@ -14,12 +14,14 @@ public sealed partial class MessageParser(IngestOptions options, IngestMetrics m
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
     private static partial Regex IdPattern();
 
+    public static bool IsId(string s) => IdPattern().IsMatch(s);
+
     private sealed class Reject(string reason) : Exception(reason);
 
     public IngestMessage? Parse(string topic, byte[] payload)
     {
         var parts = topic.Split('/');
-        if (parts.Length != 3 || !IdPattern().IsMatch(parts[0]) || !IdPattern().IsMatch(parts[1]))
+        if (parts.Length != 3 || !IsId(parts[0]) || !IsId(parts[1]))
             return Rejected("bad_topic");
         var (vehicle, device, kind) = (parts[0], parts[1], parts[2]);
         if (kind == "rider")
