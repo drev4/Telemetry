@@ -1,5 +1,7 @@
 # LTZ 400 Telemetry
 
+[![CI](https://github.com/drev4/Telemetry/actions/workflows/ci.yml/badge.svg)](https://github.com/drev4/Telemetry/actions/workflows/ci.yml)
+
 > Provisional README — the real one (dashboard GIF, architecture diagram) comes in step D5.
 
 End-to-end IIoT telemetry for vehicles without an ECU: an ESP32 reads sensors, stores everything on SD and sends it

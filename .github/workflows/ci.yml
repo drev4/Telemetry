@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # setup-dotnet's own cache needs packages.lock.json, which the repo does not use
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/**/*.csproj', 'backend/Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - run: dotnet build backend/Ltz.sln -c Release
+      # Testcontainers uses the runner's Docker
+      - run: dotnet test backend/Ltz.sln -c Release --no-build
+
+  simulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check simulator
+      - run: uv run pytest simulator
+
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      # job-level `if` cannot use hashFiles, so the steps are skipped until the dashboard exists
+      - id: check
+        working-directory: .
+        run: echo "exists=$([ -f dashboard/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - if: steps.check.outputs.exists == 'true'
+        run: npm ci
+      - if: steps.check.outputs.exists == 'true'
+        run: npm run lint
+      - if: steps.check.outputs.exists == 'true'
+        run: npx vitest run
+      - if: steps.check.outputs.exists == 'true'
+        run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # also proves .env.example covers every required variable
+      - run: cp .env.example .env
+      - run: docker compose config --quiet
+      - run: docker compose --profile sim build
