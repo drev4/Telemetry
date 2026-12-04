@@ -30,10 +30,28 @@ services:
     volumes:
       - timescaledb-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      # -h localhost: initdb's temporary server listens on the unix socket only
+      test: ["CMD-SHELL", "pg_isready -h localhost -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
+
+  db-migrate:
+    image: timescale/timescaledb:2.17.2-pg17
+    restart: "no"
+    entrypoint: ["/bin/sh", "/db/migrate.sh"]
+    environment:
+      PGHOST: timescaledb
+      PGDATABASE: ${POSTGRES_DB:-telemetry}
+      PGUSER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    volumes:
+      - ./infra/db:/db:ro
+      - ./vehicles:/vehicles:ro
 
   simulator:
     profiles: [sim]
