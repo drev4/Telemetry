@@ -53,6 +53,28 @@ services:
       - ./infra/db:/db:ro
       - ./vehicles:/vehicles:ro
 
+  ingest:
+    build: ./backend
+    restart: unless-stopped
+    ports:
+      - "${INGEST_PORT:-8080}:8080"
+    environment:
+      ConnectionStrings__Telemetry: Host=timescaledb;Port=5432;Database=${POSTGRES_DB:-telemetry};Username=${POSTGRES_USER:?set POSTGRES_USER in .env};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};Gss Encryption Mode=Disable
+      # in-network broker address; the host port mapping does not apply here
+      Mqtt__Host: mosquitto
+      Mqtt__Port: "1883"
+      Mqtt__Username: ${MQTT_USER:?set MQTT_USER in .env}
+      Mqtt__Password: ${MQTT_PASSWORD:?set MQTT_PASSWORD in .env}
+      Mqtt__ClientId: ${MQTT_CLIENT_ID:-ingest}
+      Ingest__VehiclesPath: /app/vehicles
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_healthy
+    volumes:
+      - ./vehicles:/app/vehicles:ro
+
   simulator:
     profiles: [sim]
     build:

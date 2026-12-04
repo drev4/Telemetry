@@ -10,8 +10,9 @@ engine:
   fuel: carburador         # Mikuni BSR36, sin centralita
   ignition: CDI
   sparks_per_rev: TODO     # medir con la pinza: chispa perdida o no
-  idle_rpm: TODO           # manual Clymer 2003-2008
-  redline_rpm: TODO
+  idle_rpm: 1500           # ±100 r/min; manual de servicio Suzuki LT-Z400K3, pág. 1-8 y 2-12
+  redline_rpm: TODO        # no figura en el manual de servicio; medir el corte del CDI en parado y en punto muerto
+  engine_hours_min_rpm: 1600   # límite superior del ralentí (1500 + 100, manual pág. 1-8): por encima cuenta hora de motor
 initial_engine_hours: TODO
 drivetrain:
   primary_ratio: TODO      # manual de servicio Suzuki
@@ -39,11 +40,11 @@ calibration:               # se rellena con la skill /calibrar
 
 alerts:
   charging:                # fallo de estator/regulador
-    min_rpm: 3000
-    min_voltage: 13.5
+    min_rpm: 5000          # manual de servicio pág. 8-32: tensión regulada 14.0-15.5 V a 5000 r/min
+    min_voltage: 14.0
   temp_engine_max_c: TODO
   temp_egt_max_c: TODO
-  impact_g: TODO
+  impact_g: TODO           # sin dato en el manual: medir con /calibrar (máximo de salidas normales, por debajo de la saturación del IMU)
 
 maintenance:               # intervalos en horas de motor ponderadas por carga (manual de servicio Suzuki)
   - { item: aceite,          interval_h: TODO }
