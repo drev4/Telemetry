@@ -60,8 +60,8 @@ Retained, QoS 1. The last will is the same payload with `"online": false`; a cle
 
 ## Signals and units
 
-Valid range = measurement range of the sensor listed in `docs/proyecto.md` (datasheet) or the definition of the quantity; "provisional" = no source yet. Physical/sensor limits used by ingestion to drop glitches (`Ingest:SignalRanges` in the ingest
-`appsettings.json` mirrors this column). A signal without range would be accepted; every signal below has one.
+Valid range = measurement range of the sensor listed in `docs/proyecto.md` (datasheet) or the definition of the quantity; "provisional" = no source yet. Physical/sensor limits used by ingestion to drop glitches (`Ingest:SignalRanges` in
+`backend/src/Ltz.Ingest.Core/ingestsettings.json`, shared by the ingest service and the API, mirrors this column). A signal without range would be accepted; every signal below has one.
 The simulator glitch values `-999` and `99999` fall outside all of them.
 
 | Signal | Unit | Valid range | Rate | Source |
@@ -92,7 +92,8 @@ Implemented by `Ltz.Ingest.Core` (`docs/adr/004-ingest-pipeline.md`); MQTT and t
   `bad_topic` (not `{vehicle}/{device}/{kind}` or ids outside `[A-Za-z0-9_-]`), `bad_json` (also NUL characters in `type`, `severity` or `detail`), `version` (`v != 1`),
   `missing_field` (a required field is missing or has the wrong type, including `seq < 0` or a time outside the
   representable range), `bad_session` (`session` is not a UUID), `device_mismatch` (payload `device` differs from
-  the topic), `bad_samples` (a sample is not `[string, integer offset_ms, finite number]`).
+  the topic), `bad_samples` (a sample is not `[string, integer offset_ms, finite number]`),
+  `session_mismatch` (upload only: a line's `session` differs from the header or the URL).
 - **Dropped samples**: a sample whose signal is unknown, or whose value is outside the valid range, is dropped
   and counted in `ingest_samples_filtered_total{signal}` (`unknown` for unknown signals); the rest of the message is kept.
   The message still consumes its `seq`.
@@ -111,10 +112,46 @@ Implemented by `Ltz.Ingest.Core` (`docs/adr/004-ingest-pipeline.md`); MQTT and t
 - **Session file** (ESP32 SD and simulator output): `{session}.ndjson.gz`. First line is a header
   `{"type":"header","v","vehicle","device","session","started_at","fw"}` (`started_at` in epoch ms UTC; `vehicle`
   is needed because the file has no topic); every following line is a message identical to MQTT.
-  If the ESP32 cannot compress, `.ndjson` is accepted.
+  If the ESP32 cannot compress, `.ndjson` is accepted (the upload detects gzip by its magic bytes, not the name).
+  A line's kind is inferred from its fields: `samples` → telemetry, `type` → event, otherwise rejected as
+  `bad_json`. Status messages are not written to the file. A line longer than 1 MiB is rejected.
+- **`sessions.source`**: `live` when created by MQTT, `upload` when created by an upload, `mixed` once the other
+  source adds new messages to it.
 - A device only sends the channels with `enabled: true` in its vehicle profile, each at the profile's `hz`.
 - Values may arrive outside the physical range (sensor glitches); ingestion filters them, senders do not.
 - Upload is `POST /api/sessions/{session}/upload` and is idempotent: uploading the same file twice, or a file whose
   messages already arrived over MQTT, duplicates nothing.
 - `v` is the contract version. A breaking change bumps `v`, and ingestion accepts both versions while needed.
 - Times are UTC: epoch milliseconds in messages, `timestamptz` in the database.
+
+## HTTP API v1 (`Ltz.Api`)
+
+OpenAPI at `/openapi/v1.json`, Scalar UI at `/scalar`. Times are epoch ms UTC in query strings and responses.
+Write endpoints (`upload`, `ack`) need header `X-Api-Key` = `API_UPLOAD_KEY`; without a configured key they are refused.
+
+| Endpoint | Response |
+| --- | --- |
+| `GET /api/devices/{id}/status` | Last retained status plus `vehicle`, open `session`, `lastSeenAt` (last message received by any route, including uploads); 404 if unknown |
+| `GET /api/sessions?limit=50&offset=0` | `{ total, items: [session] }`, newest first, `limit` ≤ 200 |
+| `GET /api/sessions/{id}` | Session with its summary; 404 if unknown |
+| `GET /api/sessions/{id}/telemetry?signals=rpm,speed_kmh&from=&to=&maxPoints=2000` | `[{ signal, resolution, t[], avg[], min[], max[] }]` |
+| `GET /api/sessions/{id}/track?maxPoints=2000` | `{ t[], lat[], lon[], speed_kmh[] }` |
+| `GET /api/sessions/{id}/events` | `[event]` with database `id` and `acknowledgedAt` |
+| `POST /api/events/{id}/ack` | 204 (idempotent), 404 if unknown |
+| `POST /api/sessions/{id}/upload` | Body `.ndjson` or `.ndjson.gz`; `{ received, fresh, duplicates, rejected }`; 400 bad header/gzip, 409 session or device exists with another device/vehicle, 413 decompressed size over `Api:MaxUploadDecompressedBytes` |
+
+- **Resolution**: per signal, raw if the raw sample count in range is ≤ `maxPoints` (10–10000); otherwise buckets of
+  `ceil(range / maxPoints)` (min 1 s) re-aggregated from `telemetry_1s` (bucket < 60 s) or `telemetry_1m`.
+  `resolution` is `raw` or the bucket width (e.g. `5s`). In raw mode `min = max = avg`. Unknown signals → 400.
+- `/track` follows the same rule over `lat`, `lon`, `speed_kmh`. TODO: trim the start/end radius before any public demo (privacy).
+
+## Live hub
+
+SignalR at `/hubs/live`. The client calls `Subscribe(deviceId)` / `Unsubscribe(deviceId)`; one group per device.
+The API reads MQTT itself (`docs/adr/005-query-api-and-live-push.md`); live data is not deduplicated.
+
+| Method | Payload |
+| --- | --- |
+| `telemetry` | `{ device, session, ts, values: { signal: last value in the batch } }`, one per MQTT message |
+| `event` | The event message as in the contract (no database `id`: refetch `/events` to ack) |
+| `status` | The status message |

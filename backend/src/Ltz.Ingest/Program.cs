@@ -8,22 +8,9 @@ using OpenTelemetry.Metrics;
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.AddJsonConsole();
 
-var options = builder.Configuration.GetSection(IngestOptions.Section).Get<IngestOptions>() ?? new IngestOptions();
-builder.Services.AddSingleton(options);
-builder.Services.AddSingleton(NpgsqlDataSource.Create(
-    builder.Configuration.GetConnectionString("Telemetry") ?? throw new InvalidOperationException("ConnectionStrings:Telemetry is not set")));
-builder.Services.AddSingleton(Channel.CreateBounded<IngestMessage>(
-    new BoundedChannelOptions(options.QueueCapacity) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true }));
-builder.Services.AddSingleton(sp =>
-{
-    var m = new IngestMetrics();
-    m.QueueDepth = () => sp.GetRequiredService<Channel<IngestMessage>>().Reader.Count;
-    return m;
-});
-builder.Services.AddSingleton<MessageParser>();
-builder.Services.AddSingleton<VehicleProfiles>();
-builder.Services.AddSingleton<SessionCloser>();
-builder.Services.AddSingleton<BatchWriter>();
+builder.Services.AddIngestCore(builder.Configuration);
+builder.Services.AddSingleton(sp => Channel.CreateBounded<IngestMessage>(
+    new BoundedChannelOptions(sp.GetRequiredService<IngestOptions>().QueueCapacity) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true }));
 
 // registration order matters: hosted services stop in reverse, so MqttWorker stops (and completes the channel) before WriterService drains it
 builder.Services.AddHostedService<WriterService>();
@@ -36,6 +23,7 @@ if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
     otel.WithMetrics(m => m.AddOtlpExporter());
 
 var app = builder.Build();
+app.Services.GetRequiredService<IngestMetrics>().QueueDepth = () => app.Services.GetRequiredService<Channel<IngestMessage>>().Reader.Count;
 app.MapGet("/health", async (NpgsqlDataSource db, MqttWorker mqtt) =>
 {
     if (!mqtt.IsConnected) return Results.Json(new { status = "unhealthy", reason = "mqtt disconnected" }, statusCode: 503);

@@ -16,6 +16,7 @@ public sealed class DbFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("timescale/timescaledb:2.17.2-pg17").Build();
     public NpgsqlDataSource Db { get; private set; } = null!;
+    public string ConnectionString => _pg.GetConnectionString();
 
     public async Task InitializeAsync()
     {
