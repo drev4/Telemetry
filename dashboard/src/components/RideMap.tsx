@@ -1,5 +1,6 @@
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useRef } from 'react';
 import { colorScale, valueRange } from '../lib/color';
 import { nearestPoint } from '../lib/nearest';
@@ -16,6 +17,8 @@ interface Props {
 }
 
 const SOURCE = 'track';
+// MapLibre looks for its worker next to its own module, which the Vite bundle moves; without it nothing renders
+maplibregl.setWorkerUrl(workerUrl);
 
 export function RideMap({ track, values, cursorIndex, onPick }: Props) {
   const host = useRef<HTMLDivElement>(null);
