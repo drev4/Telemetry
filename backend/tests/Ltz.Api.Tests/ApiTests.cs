@@ -356,6 +356,70 @@ public class ApiTests(ApiFixture fx)
     }
 
     [Fact]
+    public async Task Devices_are_listed_and_sessions_filter_by_device()
+    {
+        var (sa, sb) = (Guid.NewGuid(), Guid.NewGuid());
+        await fx.IngestAsync("telemetry", [Env.TelemetryJson(sa, 0, """[["rpm",0,1000]]""", Env.T0, "dev-list-a")], "dev-list-a");
+        await fx.IngestAsync("telemetry", [Env.TelemetryJson(sb, 0, """[["rpm",0,1000]]""", Env.T0, "dev-list-b")], "dev-list-b");
+        var http = Client(null);
+
+        var devices = await Json(await http.GetAsync("/api/devices"));
+        var ids = devices.EnumerateArray().Select(d => d.GetProperty("id").GetString()).ToList();
+        Assert.Contains("dev-list-a", ids);
+        Assert.Contains("dev-list-b", ids);
+        Assert.Equal(ApiFixture.Vehicle, devices.EnumerateArray().First(d => d.GetProperty("id").GetString() == "dev-list-a").GetProperty("vehicle").GetString());
+
+        var page = await Json(await http.GetAsync("/api/sessions?device=dev-list-a"));
+        Assert.Equal(1, page.GetProperty("total").GetInt64());
+        Assert.Equal(sa, page.GetProperty("items")[0].GetProperty("id").GetGuid());
+        Assert.Equal(0, (await Json(await http.GetAsync("/api/sessions?device=nobody"))).GetProperty("total").GetInt64());
+    }
+
+    [Fact]
+    public async Task Alerts_list_unacked_events_newest_first_and_acked_ones_disappear()
+    {
+        const string dev = "dev-alerts";
+        var s = Guid.NewGuid();
+        await fx.IngestAsync("events", Enumerable.Range(0, 2).Select(i =>
+            $$"""{"v":1,"device":"{{dev}}","session":"{{s}}","seq":{{i}},"ts":{{Env.T0 + i * 1000L}},"type":"overheat","severity":"warning","value":{{100 + i}} }""").ToArray(), dev);
+        var http = Client();
+
+        var list = await Json(await http.GetAsync($"/api/devices/{dev}/alerts"));
+        Assert.Equal([101d, 100d], list.EnumerateArray().Select(e => e.GetProperty("value").GetDouble()));
+        Assert.Equal(s, list[0].GetProperty("session").GetGuid());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsync($"/api/events/{list[0].GetProperty("id").GetInt64()}/ack", null)).StatusCode);
+        var after = await Json(await http.GetAsync($"/api/devices/{dev}/alerts"));
+        Assert.Equal(1, after.GetArrayLength());
+        Assert.Equal(100, after[0].GetProperty("value").GetDouble());
+    }
+
+    [Fact]
+    public async Task Maintenance_returns_items_as_stored()
+    {
+        const string dev = "dev-maint";
+        await fx.IngestAsync("telemetry", [Env.TelemetryJson(Guid.NewGuid(), 0, """[["rpm",0,1000]]""", Env.T0, dev)], dev);
+        await using (var cmd = fx.Db.CreateCommand(
+            "INSERT INTO maintenance_items (device_id, name, interval_hours, last_done_engine_hours) VALUES ($1, 'oil', 10, 2.5)"))
+        {
+            cmd.Parameters.AddWithValue(dev);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        var items = await Json(await Client(null).GetAsync($"/api/devices/{dev}/maintenance"));
+        Assert.Equal(1, items.GetArrayLength());
+        Assert.Equal(("oil", 10d, 2.5, JsonValueKind.Null), (items[0].GetProperty("name").GetString(), items[0].GetProperty("intervalHours").GetDouble(),
+            items[0].GetProperty("lastDoneEngineHours").GetDouble(), items[0].GetProperty("lastDoneAt").ValueKind));
+    }
+
+    [Fact]
+    public async Task Alerts_and_maintenance_of_an_unknown_device_are_404()
+    {
+        var http = Client(null);
+        foreach (var path in new[] { "alerts", "maintenance" })
+            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/devices/nope/{path}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Track_arrays_are_aligned_and_reduced()
     {
         var s = Guid.NewGuid();

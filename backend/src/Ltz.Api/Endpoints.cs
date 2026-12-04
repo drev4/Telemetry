@@ -23,6 +23,26 @@ public static class Endpoints
         return await cmd.ExecuteScalarAsync(ct) is not null;
     }
 
+    private static async Task<bool> DeviceExists(NpgsqlDataSource db, string id, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT 1 FROM devices WHERE id = $1");
+        cmd.Parameters.AddWithValue(id);
+        return await cmd.ExecuteScalarAsync(ct) is not null;
+    }
+
+    // columns: id, time, type, severity, value, detail, acknowledged_at[, session_id]
+    private static Dictionary<string, object?> EventRow(NpgsqlDataReader r, bool withSession)
+    {
+        var row = new Dictionary<string, object?>
+        {
+            ["id"] = r.GetInt64(0), ["ts"] = Ms(r, 1), ["type"] = r.GetString(2), ["severity"] = r.GetString(3), ["value"] = Val<double>(r, 4),
+            ["detail"] = r.IsDBNull(5) ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(r.GetString(5)),
+            ["acknowledgedAt"] = Ms(r, 6),
+        };
+        if (withSession) row["session"] = Val<Guid>(r, 7);
+        return row;
+    }
+
     private const string SessionSql = """
         SELECT s.id, s.device_id, d.vehicle_id, s.started_at, s.ended_at, s.distance_km, s.engine_hours,
                s.max_temp_engine_c, s.max_temp_egt_c, s.impacts, s.source
@@ -69,14 +89,54 @@ public static class Endpoints
             return Results.Ok(new { device = id, vehicle = vehicle ?? st!.Vehicle, online = st?.Online, fw = st?.Fw, ts = st?.Ts, session = open, lastSeenAt = lastSeen });
         });
 
-        app.MapGet("/api/sessions", async (NpgsqlDataSource db, CancellationToken ct, int limit = 50, int offset = 0) =>
+        app.MapGet("/api/devices", async (NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await using var cmd = db.CreateCommand("SELECT id, vehicle_id, model, year FROM devices ORDER BY id");
+            List<object> items = [];
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                items.Add(new { id = r.GetString(0), vehicle = r.GetString(1), model = r.IsDBNull(2) ? null : r.GetString(2), year = Val<int>(r, 3) });
+            return Results.Ok(items);
+        });
+
+        app.MapGet("/api/devices/{id}/alerts", async (string id, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            if (!await DeviceExists(db, id, ct)) return Results.NotFound();
+            await using var cmd = db.CreateCommand("""
+                SELECT id, time, type, severity, value, detail::text, acknowledged_at, session_id
+                FROM events WHERE device_id = $1 AND acknowledged_at IS NULL ORDER BY time DESC, id DESC LIMIT 50
+                """);
+            cmd.Parameters.AddWithValue(id);
+            List<object> items = [];
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) items.Add(EventRow(r, true));
+            return Results.Ok(items);
+        });
+
+        app.MapGet("/api/devices/{id}/maintenance", async (string id, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            if (!await DeviceExists(db, id, ct)) return Results.NotFound();
+            await using var cmd = db.CreateCommand("""
+                SELECT name, interval_hours, last_done_at, last_done_engine_hours FROM maintenance_items WHERE device_id = $1 ORDER BY name
+                """);
+            cmd.Parameters.AddWithValue(id);
+            List<object> items = [];
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                items.Add(new { name = r.GetString(0), intervalHours = Val<double>(r, 1), lastDoneAt = Ms(r, 2), lastDoneEngineHours = Val<double>(r, 3) });
+            return Results.Ok(items);
+        });
+
+        app.MapGet("/api/sessions", async (NpgsqlDataSource db, CancellationToken ct, string? device = null, int limit = 50, int offset = 0) =>
         {
             if (limit is < 1 or > 200 || offset < 0) return Bad("limit must be 1-200 and offset >= 0");
-            await using var count = db.CreateCommand("SELECT count(*) FROM sessions");
+            await using var count = db.CreateCommand("SELECT count(*) FROM sessions WHERE $1::text IS NULL OR device_id = $1");
+            count.Parameters.AddWithValue(device is null ? DBNull.Value : device);
             var total = (long)(await count.ExecuteScalarAsync(ct))!;
-            await using var cmd = db.CreateCommand(SessionSql + " ORDER BY s.started_at DESC, s.id LIMIT $1 OFFSET $2");
+            await using var cmd = db.CreateCommand(SessionSql + " WHERE $3::text IS NULL OR s.device_id = $3 ORDER BY s.started_at DESC, s.id LIMIT $1 OFFSET $2");
             cmd.Parameters.AddWithValue(limit);
             cmd.Parameters.AddWithValue(offset);
+            cmd.Parameters.AddWithValue(device is null ? DBNull.Value : device);
             List<object> items = [];
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) items.Add(SessionRow(r));
@@ -131,13 +191,7 @@ public static class Endpoints
             cmd.Parameters.AddWithValue(id);
             List<object> items = [];
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct))
-                items.Add(new
-                {
-                    id = r.GetInt64(0), ts = Ms(r, 1), type = r.GetString(2), severity = r.GetString(3), value = Val<double>(r, 4),
-                    detail = r.IsDBNull(5) ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(r.GetString(5)),
-                    acknowledgedAt = Ms(r, 6),
-                });
+            while (await r.ReadAsync(ct)) items.Add(EventRow(r, false));
             return Results.Ok(items);
         });
 
