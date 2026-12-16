@@ -2,6 +2,9 @@ import { deviceName, useDevice } from '../device';
 import { formatAgo, formatClock, formatValue, signalLabel } from '../lib/format';
 import { hasLiveData, useLive } from '../live';
 
+// raw position as a card is useless at card precision and puts the location on screen
+const POSITION = new Set(['lat', 'lon', 'heading_deg']);
+
 export function LivePage() {
   const { device } = useDevice();
   const live = useLive();
@@ -15,7 +18,7 @@ export function LivePage() {
         {live.lastTelemetryAt && ` · último dato ${formatAgo(live.lastTelemetryAt, live.now)}`}
       </p>
       <div className="cards">
-        {Object.entries(live.values).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => (
+        {Object.entries(live.values).filter(([k]) => !POSITION.has(k)).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => (
           <section className={`card${active ? '' : ' stale'}`} key={k}>
             <h2>{signalLabel(k)}</h2>
             <p className="big">{formatValue(k, v)}</p>

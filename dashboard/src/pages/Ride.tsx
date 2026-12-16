@@ -11,6 +11,7 @@ import { normalizeTrack, trackValues } from '../lib/track';
 import { useCursorSync } from '../lib/useCursorSync';
 
 // Contract signals grouped by physical quantity (unit); titles are presentation only.
+// shortcut: fixed list misses throttle/wheel/suspension signals, take them from the profile or an endpoint when those sensors exist
 const SIGNALS = ['rpm', 'speed_kmh', 'temp_engine_c', 'temp_oil_c', 'temp_egt_c', 'battery_v', 'accel_x_g', 'accel_y_g', 'accel_z_g'];
 const TITLES: Record<string, string> = { rpm: 'Régimen', 'km/h': 'Velocidad', '°C': 'Temperaturas', V: 'Batería', g: 'Fuerzas G' };
 
@@ -71,6 +72,7 @@ export function Ride() {
         </output>
       </div>
       {track.isSuccess && tk.t.length === 0 ? <p className="muted">Sin GPS en esta salida.</p> : <RideMap track={tk} values={values} cursorIndex={cursor.index} onPick={cursor.fromMap} />}
+      {track.isError && <p role="alert">No se pudo cargar el recorrido.</p>}
       {tel.isError && <p role="alert">No se pudieron cargar las gráficas.</p>}
       {groups.map((g) => (
         <SyncedChart key={g.title} title={g.title} series={g.series} data={g.data} events={evs}

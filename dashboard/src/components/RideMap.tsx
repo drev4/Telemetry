@@ -83,7 +83,11 @@ export function RideMap({ track, values, cursorIndex, onPick }: Props) {
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    if (cursorIndex === null || track.t[cursorIndex] === undefined) return void marker.current?.remove(), void (marker.current = null);
+    if (cursorIndex === null || track.t[cursorIndex] === undefined) {
+      marker.current?.remove();
+      marker.current = null;
+      return;
+    }
     const lngLat: [number, number] = [track.lon[cursorIndex], track.lat[cursorIndex]];
     if (!marker.current) {
       const el = document.createElement('div');
