@@ -131,8 +131,11 @@ Write endpoints (`upload`, `ack`) need header `X-Api-Key` = `API_UPLOAD_KEY`; wi
 
 | Endpoint | Response |
 | --- | --- |
+| `GET /api/devices` | `[{ id, vehicle, model, year }]` |
 | `GET /api/devices/{id}/status` | Last retained status plus `vehicle`, open `session`, `lastSeenAt` (last message received by any route, including uploads); 404 if unknown |
-| `GET /api/sessions?limit=50&offset=0` | `{ total, items: [session] }`, newest first, `limit` ≤ 200 |
+| `GET /api/devices/{id}/alerts` | Unacknowledged events of the device, newest first, at most 50: `[event]` as in `/sessions/{id}/events` plus `session`; 404 if unknown |
+| `GET /api/devices/{id}/maintenance` | `[{ name, intervalHours, lastDoneAt, lastDoneEngineHours }]` as stored, no computation (phase 4); 404 if unknown |
+| `GET /api/sessions?device=&limit=50&offset=0` | `{ total, items: [session] }`, newest first, `limit` ≤ 200, `device` optional filter |
 | `GET /api/sessions/{id}` | Session with its summary; 404 if unknown |
 | `GET /api/sessions/{id}/telemetry?signals=rpm,speed_kmh&from=&to=&maxPoints=2000` | `[{ signal, resolution, t[], avg[], min[], max[] }]` |
 | `GET /api/sessions/{id}/track?maxPoints=2000` | `{ t[], lat[], lon[], speed_kmh[] }` |
